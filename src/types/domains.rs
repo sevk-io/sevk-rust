@@ -1,8 +1,8 @@
 use super::{DnsRecordType, PaginatedList, TlsPolicy};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::ops::Deref;
 
-/// non-dns domain metadata returned by list operations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DomainSummary {
     #[serde(rename = "inboundPrefix")]
@@ -20,41 +20,22 @@ pub struct DomainSummary {
     pub click_tracking: bool,
     #[serde(rename = "openTracking")]
     pub open_tracking: bool,
-    #[serde(rename = "tlsPolicy", default, skip_serializing_if = "Option::is_none")]
-    pub tls_policy: Option<TlsPolicy>,
-    #[serde(
-        rename = "inboundEnabled",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub inbound_enabled: Option<bool>,
-    #[serde(
-        rename = "inboundVerified",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub inbound_verified: Option<bool>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
+    #[serde(rename = "tlsPolicy")]
+    pub tls_policy: TlsPolicy,
+    #[serde(rename = "inboundEnabled")]
+    pub inbound_enabled: bool,
+    #[serde(rename = "inboundVerified")]
+    pub inbound_verified: bool,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt", serialize_with = "super::timestamp::serialize")]
+    pub updated_at: DateTime<Utc>,
 }
 
-/// domain metadata returned by `get`. dns material is present only when the
-/// caller has `domain:dns-read`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DomainRead {
-    #[serde(rename = "inboundPrefix")]
-    pub inbound_prefix: String,
-    pub id: String,
-    #[serde(rename = "projectId")]
-    pub project_id: String,
-    pub domain: String,
-    pub email: String,
-    #[serde(default, rename = "senderName")]
-    pub sender_name: Option<String>,
-    pub region: String,
-    pub verified: bool,
+    #[serde(flatten)]
+    pub summary: DomainSummary,
     #[serde(
         rename = "verificationToken",
         default,
@@ -73,40 +54,21 @@ pub struct DomainRead {
         skip_serializing_if = "Option::is_none"
     )]
     pub dns_records: Option<Vec<DnsRecord>>,
-    #[serde(rename = "clickTracking")]
-    pub click_tracking: bool,
-    #[serde(rename = "openTracking")]
-    pub open_tracking: bool,
-    #[serde(rename = "tlsPolicy", default, skip_serializing_if = "Option::is_none")]
-    pub tls_policy: Option<TlsPolicy>,
-    #[serde(
-        rename = "inboundEnabled",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub inbound_enabled: Option<bool>,
-    #[serde(
-        rename = "inboundVerified",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub inbound_verified: Option<bool>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
 }
 
-/// A single MX record resolved when verifying an inbound domain.
+impl Deref for DomainRead {
+    type Target = DomainSummary;
+    fn deref(&self) -> &Self::Target {
+        &self.summary
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundMxRecord {
-    /// MX target hostname.
     pub exchange: String,
-    /// MX preference value.
     pub priority: i32,
 }
 
-/// capability-aware domain record plus diagnostics returned by inbound verification.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundVerifyResult {
     #[serde(flatten)]
@@ -126,7 +88,6 @@ impl Deref for InboundVerifyResult {
 
 pub type DomainsListResponse = PaginatedList<DomainSummary>;
 
-/// Create domain request
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CreateDomainRequest {
     pub domain: String,
@@ -137,7 +98,17 @@ pub struct CreateDomainRequest {
     pub region: Option<String>,
 }
 
-/// DNS record
+impl CreateDomainRequest {
+    pub fn new(domain: impl Into<String>, email: impl Into<String>) -> Self {
+        Self {
+            domain: domain.into(),
+            email: email.into(),
+            sender_name: None,
+            region: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DnsRecord {
     #[serde(rename = "type")]
@@ -147,13 +118,11 @@ pub struct DnsRecord {
     pub value: String,
 }
 
-/// DNS records response
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DnsRecordsResponse {
     pub items: Vec<DnsRecord>,
 }
 
-/// Update domain request
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateDomainRequest {
     #[serde(rename = "inboundPrefix", skip_serializing_if = "Option::is_none")]

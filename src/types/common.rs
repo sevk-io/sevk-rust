@@ -1,105 +1,92 @@
-use super::{ActiveBroadcast, Webhook, WebhookEventDefinition};
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
 use std::collections::HashMap;
 
-/// Simple items list response (non-paginated)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ItemsList<T> {
     pub items: Vec<T>,
 }
 
-/// Webhook list response, including the event catalog available to the project.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WebhookListResponse {
-    pub items: Vec<Webhook>,
-    #[serde(rename = "availableEvents")]
-    pub available_events: HashMap<String, WebhookEventDefinition>,
+pub struct BatchItemError {
+    pub code: String,
+    pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<i64>,
-    #[serde(
-        rename = "totalPages",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub total_pages: Option<i64>,
-    #[serde(rename = "hasMore", default, skip_serializing_if = "Option::is_none")]
-    pub has_more: Option<bool>,
-    #[serde(
-        rename = "nextCursor",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub next_cursor: Option<String>,
-    #[serde(
-        rename = "prevCursor",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub prev_cursor: Option<String>,
+    pub fields: Option<HashMap<String, Vec<String>>>,
 }
 
-/// Active broadcasts response. This endpoint is capped and is not paginated.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ActiveBroadcastListResponse {
-    pub items: Vec<ActiveBroadcast>,
-    pub total: i64,
+#[derive(Debug, Clone, Deserialize)]
+pub struct SendBatchResult {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub error: Option<BatchItemError>,
 }
 
-/// Paginated list response.
-///
-/// The shape varies by mode:
-/// - Offset (`?page=`): `total`, `page`, `total_pages` are set.
-/// - Cursor (default, `?after=`, or `?before=`): `has_more`, `next_cursor`, and `prev_cursor` are set.
-///
-/// `items` is always present.
+impl Serialize for SendBatchResult {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut row = serializer.serialize_map(None)?;
+
+        match &self.error {
+            Some(error) => row.serialize_entry("error", error)?,
+            None => row.serialize_entry("id", &self.id)?,
+        }
+
+        row.end()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SendBatchResponse {
+    pub results: Vec<SendBatchResult>,
+    #[serde(rename = "successCount")]
+    pub success_count: u32,
+    #[serde(rename = "failedCount")]
+    pub failed_count: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct PaginatedList<T> {
     pub items: Vec<T>,
-    /// Offset mode: total rows matching the filter across all pages.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub total: Option<i64>,
-    /// Offset mode: current page number.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub page: Option<i64>,
-    /// Offset mode: total page count.
-    #[serde(
-        rename = "totalPages",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "totalPages", default)]
     pub total_pages: Option<i64>,
-    /// Cursor mode: true when at least one more page is available.
-    #[serde(rename = "hasMore", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "hasMore", default)]
     pub has_more: Option<bool>,
-    /// Cursor mode: pass back as `after` to fetch the next page. `None` once iteration ends.
-    #[serde(
-        rename = "nextCursor",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "nextCursor", default)]
     pub next_cursor: Option<String>,
-    #[serde(
-        rename = "prevCursor",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "prevCursor", default)]
     pub prev_cursor: Option<String>,
 }
 
-/// Empty response for delete operations
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct EmptyResponse {}
+impl<T: Serialize> Serialize for PaginatedList<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut page = serializer.serialize_map(None)?;
+        page.serialize_entry("items", &self.items)?;
 
-/// Standard delete response shape: { id, deleted: true }
+        if self.has_more.is_some() {
+            page.serialize_entry("hasMore", &self.has_more)?;
+            page.serialize_entry("nextCursor", &self.next_cursor)?;
+            page.serialize_entry("prevCursor", &self.prev_cursor)?;
+        } else {
+            page.serialize_entry("total", &self.total)?;
+            page.serialize_entry("page", &self.page)?;
+            page.serialize_entry("totalPages", &self.total_pages)?;
+        }
+
+        page.end()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeleteResponse {
     pub id: String,
     pub deleted: bool,
 }
 
-/// Response from removing a contact from an audience
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudienceRemoveContactResponse {
     #[serde(rename = "audienceId")]
@@ -109,7 +96,6 @@ pub struct AudienceRemoveContactResponse {
     pub removed: bool,
 }
 
-/// Response from removing a contact from a topic
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TopicRemoveContactResponse {
     #[serde(rename = "topicId")]

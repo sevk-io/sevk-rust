@@ -1,14 +1,8 @@
-//! Verifier for sevk webhook deliveries.
-//!
-//! sevk uses the Svix-compatible signature scheme (`svix-id`, `svix-timestamp`,
-//! `svix-signature` headers), so this helper or the official `svix` crate can
-//! be used. sevk issues canonical `whsec_` base64 secrets that can be passed
-//! directly to either verifier.
-
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use std::collections::HashMap;
+use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
@@ -35,13 +29,21 @@ pub enum WebhookVerificationError {
     InvalidPayload(#[from] serde_json::Error),
 }
 
-#[derive(Debug)]
 pub struct WebhookVerifier {
     key: Vec<u8>,
 }
 
+impl fmt::Debug for WebhookVerifier {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("WebhookVerifier")
+            .field("key", &"[REDACTED]")
+            .finish()
+    }
+}
+
 impl WebhookVerifier {
-    /// Creates a verifier from a webhook endpoint's signing secret.
+    /// Creates a verifier for a webhook signing secret.
     pub fn new(secret: &str) -> Result<Self, WebhookVerificationError> {
         if secret.is_empty() {
             return Err(WebhookVerificationError::EmptySecret);
@@ -62,7 +64,7 @@ impl WebhookVerifier {
         Ok(Self { key })
     }
 
-    /// Verify a webhook delivery and return the parsed JSON payload.
+    /// Verifies a webhook delivery and returns its event.
     pub fn verify(
         &self,
         payload: &str,

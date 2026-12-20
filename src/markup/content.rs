@@ -1,6 +1,10 @@
 use std::collections::HashMap;
 
+use super::classes::class_attribute;
+use super::error::RenderError;
+use super::self_closing::{find_open, find_tag_end, replace_self_closing};
 use super::styles::{extract_all_style_attributes, parse_attributes, style_to_string};
+use super::tag_contents::find_closing;
 
 fn style_with_default_margin(attrs: &HashMap<String, String>) -> String {
     let mut style = extract_all_style_attributes(attrs);
@@ -17,9 +21,10 @@ pub(super) fn process_heading(attrs: &HashMap<String, String>, inner: &str) -> S
         .filter(|level| !level.is_empty())
         .unwrap_or("1");
     format!(
-        r#"<h{} style="{}">{}</h{}>"#,
+        r#"<h{} style="{}"{}>{}</h{}>"#,
         level,
         style_with_default_margin(attrs),
+        class_attribute(attrs),
         inner,
         level
     )
@@ -27,8 +32,9 @@ pub(super) fn process_heading(attrs: &HashMap<String, String>, inner: &str) -> S
 
 pub(super) fn process_paragraph(attrs: &HashMap<String, String>, inner: &str) -> String {
     format!(
-        r#"<p style="{}">{}</p>"#,
+        r#"<p style="{}"{}>{}</p>"#,
         style_with_default_margin(attrs),
+        class_attribute(attrs),
         inner
     )
 }
@@ -36,8 +42,9 @@ pub(super) fn process_paragraph(attrs: &HashMap<String, String>, inner: &str) ->
 pub(super) fn process_text(attrs: &HashMap<String, String>, inner: &str) -> String {
     let style = extract_all_style_attributes(attrs);
     format!(
-        r#"<span style="{}">{}</span>"#,
+        r#"<span style="{}"{}>{}</span>"#,
         style_to_string(&style),
+        class_attribute(attrs),
         inner
     )
 }
@@ -55,10 +62,11 @@ pub(super) fn process_link(attrs: &HashMap<String, String>, inner: &str) -> Stri
         .unwrap_or("_blank");
     let style = extract_all_style_attributes(attrs);
     format!(
-        r#"<a href="{}" target="{}" style="{}">{}</a>"#,
+        r#"<a href="{}" target="{}" style="{}"{}>{}</a>"#,
         href,
         target,
         style_to_string(&style),
+        class_attribute(attrs),
         inner
     )
 }
@@ -96,54 +104,81 @@ pub(super) fn process_list_item(attrs: &HashMap<String, String>, inner: &str) ->
     )
 }
 
-pub(super) fn process_images(content: &str) -> String {
-    let image_re = regex!(r"(?i)<image([^>]*?)/?>");
-    let result = image_re
-        .replace_all(content, |captures: &regex::Captures| {
-            let attrs = parse_attributes(&captures[1]);
-            let src = attrs.get("src").map(String::as_str).unwrap_or("");
-            let alt = attrs.get("alt").map(String::as_str).unwrap_or("");
-            let mut style = extract_all_style_attributes(&attrs);
-            style
-                .entry("vertical-align".to_string())
-                .or_insert_with(|| "middle".to_string());
-            style
-                .entry("max-width".to_string())
-                .or_insert_with(|| "100%".to_string());
+pub(super) fn process_images(content: &str, linkable: bool) -> Result<String, RenderError> {
+    replace_self_closing(content, "image", false, |attributes| {
+        let attrs = parse_attributes(attributes, false);
+        let src = attrs.get("src").map(String::as_str).unwrap_or("");
+        let alt = attrs.get("alt").map(String::as_str).unwrap_or("");
+        let mut style = extract_all_style_attributes(&attrs);
+        style
+            .entry("vertical-align".to_string())
+            .or_insert_with(|| "middle".to_string());
+        style
+            .entry("max-width".to_string())
+            .or_insert_with(|| "100%".to_string());
 
-            let width = dimension_attribute("width", attrs.get("width"));
-            let height = dimension_attribute("height", attrs.get("height"));
-            format!(
-                r#"<img src="{}" alt="{}"{}{} style="{}" />"#,
-                src,
-                alt,
-                width,
-                height,
-                style_to_string(&style)
-            )
+        let width = dimension_attribute("width", attrs.get("width"));
+        let height = dimension_attribute("height", attrs.get("height"));
+        let image = format!(
+            r#"<img src="{}" alt="{}"{}{} style="{}"{} />"#,
+            src,
+            alt,
+            width,
+            height,
+            style_to_string(&style),
+            class_attribute(&attrs)
+        );
+
+        Ok(match attrs.get("href").filter(|href| !href.is_empty()) {
+            Some(href) if linkable => {
+                let target = attrs
+                    .get("target")
+                    .filter(|value| !value.is_empty())
+                    .map(String::as_str)
+                    .unwrap_or("_blank");
+                format!(
+                    r#"<a href="{href}" target="{target}" style="text-decoration:none">{image}</a>"#
+                )
+            }
+            _ => image,
         })
-        .to_string();
-
-    regex!(r"(?i)</image>").replace_all(&result, "").to_string()
+    })
 }
 
-pub(super) fn process_dividers(content: &str) -> String {
-    let divider_re = regex!(r"(?i)<divider([^>]*?)/?>");
-    let result = divider_re
-        .replace_all(content, |captures: &regex::Captures| {
-            let attrs = parse_attributes(&captures[1]);
-            let style = extract_all_style_attributes(&attrs);
-            format!(
-                r#"<hr style="{}"{} />"#,
-                style_to_string(&style),
-                class_attribute(&attrs)
-            )
-        })
-        .to_string();
+pub(super) fn process_images_outside_anchors(content: &str) -> Result<String, RenderError> {
+    let mut output = String::with_capacity(content.len());
+    let mut last_index = 0;
 
-    regex!(r"(?i)</divider>")
+    while let Some(opening) = find_open(content, "a", last_index) {
+        let Some(closing_bracket) = find_tag_end(content, opening + 2) else {
+            break;
+        };
+        let end = find_closing(content, "a", closing_bracket + 1)
+            .map_or(content.len(), |closing| closing + "</a>".len());
+
+        output.push_str(&process_images(&content[last_index..opening], true)?);
+        output.push_str(&process_images(&content[opening..end], false)?);
+        last_index = end;
+    }
+
+    output.push_str(&process_images(&content[last_index..], true)?);
+    Ok(output)
+}
+
+pub(super) fn process_dividers(content: &str) -> Result<String, RenderError> {
+    let result = replace_self_closing(content, "divider", false, |attributes| {
+        let attrs = parse_attributes(attributes, false);
+        let style = extract_all_style_attributes(&attrs);
+        Ok(format!(
+            r#"<hr style="{}"{} />"#,
+            style_to_string(&style),
+            class_attribute(&attrs)
+        ))
+    })?;
+
+    Ok(regex!(r"(?i-u)</divider>")
         .replace_all(&result, "")
-        .to_string()
+        .to_string())
 }
 
 fn dimension_attribute(name: &str, value: Option<&String>) -> String {
@@ -151,14 +186,5 @@ fn dimension_attribute(name: &str, value: Option<&String>) -> String {
         .map(|value| value.replacen("px", "", 1))
         .filter(|value| !value.is_empty())
         .map(|value| format!(r#" {name}="{value}""#))
-        .unwrap_or_default()
-}
-
-fn class_attribute(attrs: &HashMap<String, String>) -> String {
-    attrs
-        .get("class")
-        .filter(|value| !value.is_empty())
-        .or_else(|| attrs.get("className").filter(|value| !value.is_empty()))
-        .map(|value| format!(r#" class="{value}""#))
         .unwrap_or_default()
 }

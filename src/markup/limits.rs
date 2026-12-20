@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::error::RenderError;
+use super::self_closing::is_tag_name_end;
 
 pub(super) const MAX_MARKUP_DEPTH: usize = 64;
 pub(super) const MAX_TAG_ITERATIONS: usize = 200;
@@ -75,7 +76,7 @@ pub(super) fn assert_markup_depth(content: &str) -> Result<(), RenderError> {
             name_end += 1;
         }
         let name = content[position..name_end].to_ascii_lowercase();
-        if !DEPTH_TAGS.contains(&name.as_str()) {
+        if !DEPTH_TAGS.contains(&name.as_str()) || !is_tag_name_end(bytes[name_end]) {
             continue;
         }
 

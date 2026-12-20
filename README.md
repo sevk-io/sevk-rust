@@ -17,7 +17,7 @@
 
 ```toml
 [dependencies]
-sevk = "1.1.0"
+sevk = "1.2.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

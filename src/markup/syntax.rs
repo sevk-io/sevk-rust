@@ -1,5 +1,7 @@
+use super::classes::class_attribute;
 use super::limits::{RenderBudget, MAX_CODEBLOCK_LENGTH, MAX_TOTAL_CODEBLOCK_LENGTH};
 use super::styles::{extract_all_style_attributes, style_priority, style_to_string};
+use super::template::decode_html_entities;
 use super::themes::{resolve_code_theme, CodeTheme};
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -92,9 +94,11 @@ const SCOPE_TOKENS: &[(&str, &str)] = &[
 
 pub(super) fn process_codeblock(
     attrs: &HashMap<String, String>,
-    code: &str,
+    source: &str,
     budget: &mut RenderBudget,
 ) -> String {
+    let decoded = decode_html_entities(source);
+    let code = decoded.as_str();
     let requested = attrs
         .get("language")
         .filter(|value| !value.is_empty())
@@ -115,7 +119,7 @@ pub(super) fn process_codeblock(
     let custom_style = ordered_style(&extracted_style);
 
     if code.is_empty() {
-        return "<pre><code></code></pre>".to_string();
+        return format!("<pre{}><code></code></pre>", class_attribute(attrs));
     }
 
     let length = code.encode_utf16().count();
@@ -124,8 +128,14 @@ pub(super) fn process_codeblock(
         || budget.highlighted + length > MAX_TOTAL_CODEBLOCK_LENGTH
     {
         let style = pre_style(&[theme.base, &[("width", "100%")], &custom_style]);
-        let escaped = code.replace('<', "&lt;").replace('>', "&gt;");
-        return format!(r#"<pre style="{style}"><code>{escaped}</code></pre>"#);
+        let escaped = code
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        return format!(
+            r#"<pre style="{style}"{}><code>{escaped}</code></pre>"#,
+            class_attribute(attrs)
+        );
     }
     budget.highlighted += length;
 
@@ -154,7 +164,10 @@ pub(super) fn process_codeblock(
         &[("width", "100%"), ("box-sizing", "border-box")],
         &custom_style,
     ]);
-    format!(r#"<pre style="{style}"><code>{html}</code></pre>"#)
+    format!(
+        r#"<pre style="{style}"{}><code>{html}</code></pre>"#,
+        class_attribute(attrs)
+    )
 }
 
 fn ordered_style(style: &HashMap<String, String>) -> Vec<(&str, &str)> {

@@ -2,10 +2,6 @@ use super::super::{BroadcastTargetType, ContentStyle};
 use super::{AbTestConfigInput, VariantInput};
 use serde::{Deserialize, Serialize};
 
-/// Region (regions are returned as plain strings like "us-east-1")
-pub type Region = String;
-
-/// Create broadcast request
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CreateBroadcastRequest {
     pub name: String,
@@ -49,15 +45,37 @@ pub struct CreateBroadcastRequest {
     pub ab_test: Option<AbTestConfigInput>,
 }
 
-/// Update broadcast request.
-///
-/// `audience_id`, `topic_id`, `segment_id`, `reply_to`, `scheduled_at`,
-/// `open_tracking`, `click_tracking`, `variants` and `ab_test` are
-/// double-`Option` fields: `None` omits the field, `Some(None)` sends an
-/// explicit JSON null. Null clears reply-to/schedule and resets tracking; null
-/// target IDs, like non-null target IDs, require `target_type`. Variants and
-/// A/B config can be updated independently, but clearing variants cannot be
-/// combined with a non-null A/B configuration.
+impl CreateBroadcastRequest {
+    pub fn new(
+        name: impl Into<String>,
+        subject: impl Into<String>,
+        sender_name: impl Into<String>,
+        domain_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            subject: subject.into(),
+            body: None,
+            style: None,
+            target_type: None,
+            audience_id: None,
+            topic_id: None,
+            segment_id: None,
+            sender_name: sender_name.into(),
+            email: None,
+            reply_to: None,
+            reply_to_inbound: None,
+            domain_id: domain_id.into(),
+            scheduled_at: None,
+            include_list_unsubscribe_header: None,
+            open_tracking: None,
+            click_tracking: None,
+            variants: None,
+            ab_test: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateBroadcastRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -128,17 +146,15 @@ pub struct UpdateBroadcastRequest {
     pub ab_test: Option<Option<AbTestConfigInput>>,
 }
 
-/// Send test email request
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendTestRequest {
     pub emails: Vec<String>,
 }
 
-/// Send test broadcast response
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SendTestResponse {
-    #[serde(rename = "testEmails", default)]
-    pub test_emails: i64,
+    #[serde(rename = "testEmailCount", default)]
+    pub test_email_count: i64,
     #[serde(default)]
     pub message: String,
 }

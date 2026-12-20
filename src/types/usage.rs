@@ -1,9 +1,10 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct FreeEmailsBucket {
+pub struct FreeAllowance {
     #[serde(default)]
-    pub current: i64,
+    pub used: i64,
     #[serde(default)]
     pub limit: Option<i64>,
     #[serde(default)]
@@ -20,12 +21,20 @@ pub struct InboundUsage {
     pub monthly_emails_used: i64,
     #[serde(rename = "monthlyRemaining", default)]
     pub monthly_remaining: Option<i64>,
-    #[serde(rename = "freeEmails")]
-    pub free_emails: FreeEmailsBucket,
-    #[serde(rename = "resetAt", default)]
-    pub reset_at: Option<String>,
-    #[serde(rename = "pausedAt", default)]
-    pub paused_at: Option<String>,
+    #[serde(rename = "freeEmails", default)]
+    pub free_emails: FreeAllowance,
+    #[serde(
+        rename = "resetAt",
+        default,
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub reset_at: Option<DateTime<Utc>>,
+    #[serde(
+        rename = "pausedAt",
+        default,
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub paused_at: Option<DateTime<Utc>>,
     #[serde(rename = "pausedReason", default)]
     pub paused_reason: Option<String>,
 }
@@ -46,20 +55,54 @@ pub struct OutboundUsage {
     pub monthly_remaining: Option<i64>,
     #[serde(rename = "rateLimit", default)]
     pub rate_limit: Option<i64>,
-    #[serde(rename = "freeEmails")]
-    pub free_emails: FreeEmailsBucket,
-    #[serde(rename = "resetAt", default)]
-    pub reset_at: Option<String>,
-    #[serde(rename = "pausedAt", default)]
-    pub paused_at: Option<String>,
+    #[serde(rename = "freeEmails", default)]
+    pub free_emails: FreeAllowance,
+    #[serde(
+        rename = "resetAt",
+        default,
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub reset_at: Option<DateTime<Utc>>,
+    #[serde(
+        rename = "pausedAt",
+        default,
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub paused_at: Option<DateTime<Utc>>,
     #[serde(rename = "pausedReason", default)]
     pub paused_reason: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AutomationUsage {
+    #[serde(rename = "activeWorkflowCount", default)]
+    pub active_workflow_count: i64,
+    #[serde(rename = "activeWorkflowLimit", default)]
+    pub active_workflow_limit: Option<i64>,
+    #[serde(rename = "workflowStepLimit", default)]
+    pub workflow_step_limit: i64,
+    #[serde(rename = "monthlyEmailLimit", default)]
+    pub monthly_email_limit: Option<i64>,
+    #[serde(rename = "monthlyEmailsUsed", default)]
+    pub monthly_emails_used: i64,
+    #[serde(rename = "freeRuns", default)]
+    pub free_runs: FreeAllowance,
+    #[serde(rename = "paidRunsUsed", default)]
+    pub paid_runs_used: i64,
+    #[serde(rename = "dailyEventLimit", default)]
+    pub daily_event_limit: Option<i64>,
+    #[serde(rename = "dailyEventsUsed", default)]
+    pub daily_events_used: Option<i64>,
+    #[serde(rename = "contactDailyEmailLimit", default)]
+    pub contact_daily_email_limit: Option<i64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectUsage {
-    pub id: String,
-    pub name: String,
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    #[serde(rename = "projectName")]
+    pub project_name: String,
     #[serde(rename = "audienceLimit", default)]
     pub audience_limit: Option<i64>,
     #[serde(rename = "contactLimit", default)]
@@ -74,20 +117,6 @@ pub struct ProjectUsage {
     pub storage_limit: Option<String>,
     #[serde(rename = "storageUsed", default)]
     pub storage_used: String,
-    #[serde(default)]
-    pub balance: Option<String>,
-    #[serde(rename = "outboundEmailPrice", default)]
-    pub outbound_email_price: Option<String>,
-    #[serde(rename = "inboundEmailPrice", default)]
-    pub inbound_email_price: Option<String>,
-    #[serde(rename = "monthlyOutboundEmailLimit", default)]
-    pub monthly_outbound_email_limit: Option<i64>,
-    #[serde(rename = "outboundRateLimit", default)]
-    pub outbound_rate_limit: Option<i64>,
-    #[serde(rename = "freeMonthlyOutboundEmails")]
-    pub free_monthly_outbound_emails: Option<i64>,
-    #[serde(rename = "freeMonthlyInboundEmails")]
-    pub free_monthly_inbound_emails: Option<i64>,
     #[serde(rename = "audiencesCount", default)]
     pub audiences_count: i64,
     #[serde(rename = "contactsCount", default)]
@@ -106,4 +135,6 @@ pub struct ProjectUsage {
     pub inbound: InboundUsage,
     #[serde(default)]
     pub outbound: OutboundUsage,
+    #[serde(default)]
+    pub automation: AutomationUsage,
 }

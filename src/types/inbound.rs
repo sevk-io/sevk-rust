@@ -1,63 +1,54 @@
-use super::params::pagination_query;
+use super::params::search_query;
 use super::{
-    BroadcastLifecycleStatus, EmailStatus, InboundBlocklistType, InboundEmailStatus, PaginatedList,
+    BroadcastLifecycleStatus, EmailStatus, FreeAllowance, InboundBlocklistType, InboundEmailStatus,
+    PaginatedList,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// Inbound email attachment metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundAttachment {
     pub id: String,
     pub filename: String,
-    #[serde(rename = "mimeType")]
-    pub mime_type: String,
+    #[serde(rename = "contentType")]
+    pub content_type: String,
     #[serde(rename = "contentId")]
     pub content_id: Option<String>,
     pub size: i64,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
 }
 
-/// Reply-link reference to a previously sent transactional email.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundReplyToEmailRef {
     pub id: String,
-    #[serde(rename = "messageId", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "messageId", default)]
     pub message_id: Option<String>,
     #[serde(default)]
     pub subject: Option<String>,
     #[serde(default)]
     pub to: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub from: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<EmailStatus>,
-    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<String>,
-    #[serde(
-        rename = "broadcastId",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    pub status: EmailStatus,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "broadcastId", default)]
     pub broadcast_id: Option<String>,
-    #[serde(rename = "contactId", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "contactId", default)]
     pub contact_id: Option<String>,
 }
 
-/// Reply-link reference to a broadcast.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundReplyToBroadcastRef {
     pub id: String,
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subject: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<BroadcastLifecycleStatus>,
-    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<String>,
+    pub subject: String,
+    pub status: BroadcastLifecycleStatus,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
 }
 
-/// Lean outbound-email reference returned by inbound list operations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundReplyEmailSummary {
     pub id: String,
@@ -65,23 +56,19 @@ pub struct InboundReplyEmailSummary {
     pub to: Option<String>,
 }
 
-/// Lean broadcast reference returned by inbound list operations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundReplyBroadcastSummary {
     pub id: String,
     pub name: String,
 }
 
-/// Exact inbound-email projection returned by list operations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundEmailSummary {
     pub id: String,
     #[serde(rename = "messageId")]
     pub message_id: Option<String>,
-    #[serde(rename = "fromAddress")]
-    pub from_address: String,
-    #[serde(rename = "toAddress")]
-    pub to_address: String,
+    pub from: String,
+    pub to: String,
     pub subject: Option<String>,
     pub status: InboundEmailStatus,
     #[serde(rename = "isSpam")]
@@ -98,111 +85,84 @@ pub struct InboundEmailSummary {
     pub reply_to_email_id: Option<String>,
     #[serde(rename = "replyToBroadcastId")]
     pub reply_to_broadcast_id: Option<String>,
-    #[serde(rename = "receivedAt")]
-    pub received_at: String,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
+    #[serde(rename = "receivedAt", serialize_with = "super::timestamp::serialize")]
+    pub received_at: DateTime<Utc>,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
     #[serde(rename = "replyToEmail")]
     pub reply_to_email: Option<InboundReplyEmailSummary>,
     #[serde(rename = "replyToBroadcast")]
     pub reply_to_broadcast: Option<InboundReplyBroadcastSummary>,
 }
 
-/// Inbound email resource.
-/// Full inbound email returned by get.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundEmail {
     pub id: String,
-    #[serde(rename = "messageId", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "messageId", default)]
     pub message_id: Option<String>,
-    #[serde(rename = "fromAddress")]
-    pub from_address: String,
-    #[serde(rename = "toAddress")]
-    pub to_address: String,
-    #[serde(rename = "ccAddresses", default)]
-    pub cc_addresses: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub cc: Vec<String>,
+    #[serde(default)]
     pub subject: Option<String>,
     pub status: InboundEmailStatus,
     #[serde(rename = "isSpam", default)]
     pub is_spam: bool,
     #[serde(rename = "isVirus", default)]
     pub is_virus: bool,
-    #[serde(rename = "spamScore", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "spamScore", default)]
     pub spam_score: Option<f64>,
     #[serde(rename = "rawSize", default)]
     pub raw_size: i64,
-    #[serde(rename = "domainId", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "domainId", default)]
     pub domain_id: Option<String>,
-    #[serde(rename = "receivedAt")]
-    pub received_at: String,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "inReplyTo", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "receivedAt", serialize_with = "super::timestamp::serialize")]
+    pub received_at: DateTime<Utc>,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "inReplyTo", default)]
     pub in_reply_to: Option<String>,
     #[serde(default)]
     pub references: Vec<String>,
-    #[serde(rename = "bodyText", default, skip_serializing_if = "Option::is_none")]
-    pub body_text: Option<String>,
-    #[serde(rename = "bodyHtml", default, skip_serializing_if = "Option::is_none")]
-    pub body_html: Option<String>,
-    /// Parsed message headers. Present only on get.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub html: Option<String>,
+    #[serde(default)]
     pub headers: Option<serde_json::Value>,
-    /// Present only on get.
-    #[serde(rename = "projectId", default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<String>,
-    /// Present only on get.
+    #[serde(rename = "projectId")]
+    pub project_id: String,
     #[serde(
         rename = "processedAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::timestamp::serialize_option"
     )]
-    pub processed_at: Option<String>,
-    /// Present only on get.
-    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
+    pub processed_at: Option<DateTime<Utc>>,
+    #[serde(rename = "updatedAt", serialize_with = "super::timestamp::serialize")]
+    pub updated_at: DateTime<Utc>,
     #[serde(default)]
     pub attachments: Vec<InboundAttachment>,
-    #[serde(
-        rename = "replyToEmailId",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "replyToEmailId", default)]
     pub reply_to_email_id: Option<String>,
-    #[serde(
-        rename = "replyToBroadcastId",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "replyToBroadcastId", default)]
     pub reply_to_broadcast_id: Option<String>,
-    #[serde(
-        rename = "replyToEmail",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "replyToEmail", default)]
     pub reply_to_email: Option<InboundReplyToEmailRef>,
-    #[serde(
-        rename = "replyToBroadcast",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "replyToBroadcast", default)]
     pub reply_to_broadcast: Option<InboundReplyToBroadcastRef>,
 }
 
-/// Per-status counts plus blocklist reject count for inbound mail.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct InboundStats {
-    pub total: i64,
-    pub counts: InboundStatsCounts,
-    pub received: i64,
-    pub processed: i64,
-    pub bounced: i64,
-    pub blocked: i64,
-    #[serde(rename = "blocklistRejected")]
-    pub blocklist_rejected: i64,
-    pub spam: i64,
-    pub failed: i64,
+    #[serde(rename = "totalCount")]
+    pub total_count: i64,
+    #[serde(rename = "countsByStatus")]
+    pub counts_by_status: InboundStatsCounts,
+    #[serde(rename = "spamCount")]
+    pub spam_count: i64,
+    #[serde(rename = "blocklistRejectedCount")]
+    pub blocklist_rejected_count: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -219,7 +179,6 @@ pub struct InboundStatsCounts {
     pub failed: i64,
 }
 
-/// Inbound forward rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundRoute {
     pub id: String,
@@ -230,13 +189,12 @@ pub struct InboundRoute {
     pub target: String,
     pub priority: i32,
     pub enabled: bool,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt", serialize_with = "super::timestamp::serialize")]
+    pub updated_at: DateTime<Utc>,
 }
 
-/// Create inbound route request.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CreateInboundRouteRequest {
     pub name: String,
@@ -248,7 +206,22 @@ pub struct CreateInboundRouteRequest {
     pub enabled: Option<bool>,
 }
 
-/// Update inbound route request.
+impl CreateInboundRouteRequest {
+    pub fn new(
+        name: impl Into<String>,
+        pattern: impl Into<String>,
+        target: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            pattern: pattern.into(),
+            target: target.into(),
+            priority: None,
+            enabled: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateInboundRouteRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -263,7 +236,6 @@ pub struct UpdateInboundRouteRequest {
     pub enabled: Option<bool>,
 }
 
-/// Inbound blocklist entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundBlocklistEntry {
     pub id: String,
@@ -272,13 +244,12 @@ pub struct InboundBlocklistEntry {
     #[serde(rename = "type")]
     pub entry_type: InboundBlocklistType,
     pub value: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub reason: Option<String>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
 }
 
-/// Add inbound blocklist entry request.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AddInboundBlocklistRequest {
     #[serde(rename = "type")]
@@ -288,61 +259,50 @@ pub struct AddInboundBlocklistRequest {
     pub reason: Option<String>,
 }
 
-/// Inbound quota state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundQuota {
     #[serde(rename = "projectId", default)]
     pub project_id: String,
-    #[serde(rename = "createdAt", default)]
-    pub created_at: String,
-    #[serde(rename = "updatedAt", default)]
-    pub updated_at: String,
-    #[serde(
-        rename = "monthlyEmailLimit",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "monthlyEmailLimit", default)]
     pub monthly_email_limit: Option<i64>,
     #[serde(rename = "monthlyEmailsUsed", default)]
     pub monthly_emails_used: i64,
-    /// Always present; `None` means no free inbound tier.
-    #[serde(rename = "freeMonthlyInboundEmails")]
-    pub free_monthly_inbound_emails: Option<i64>,
-    /// Free emails consumed during the current period.
-    #[serde(rename = "freeEmailsUsed")]
-    pub free_emails_used: i64,
-    #[serde(rename = "inboundEmailPrice")]
-    pub inbound_email_price: f64,
-    #[serde(rename = "resetAt")]
-    pub reset_at: String,
-    #[serde(rename = "pausedAt", default, skip_serializing_if = "Option::is_none")]
-    pub paused_at: Option<String>,
+    #[serde(rename = "monthlyRemaining", default)]
+    pub monthly_remaining: Option<i64>,
+    #[serde(rename = "freeEmails")]
+    pub free_emails: FreeAllowance,
+    #[serde(rename = "emailPrice")]
+    pub email_price: String,
+    #[serde(rename = "resetAt", serialize_with = "super::timestamp::serialize")]
+    pub reset_at: DateTime<Utc>,
     #[serde(
-        rename = "pausedReason",
+        rename = "pausedAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::timestamp::serialize_option"
     )]
+    pub paused_at: Option<DateTime<Utc>>,
+    #[serde(rename = "pausedReason", default)]
     pub paused_reason: Option<String>,
+    #[serde(
+        rename = "createdAt",
+        default,
+        serialize_with = "super::timestamp::serialize"
+    )]
+    pub created_at: DateTime<Utc>,
+    #[serde(
+        rename = "updatedAt",
+        default,
+        serialize_with = "super::timestamp::serialize"
+    )]
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum NullableI64 {
-    Value(i64),
-    Null,
-}
-
-/// Update inbound quota request. `None` omits the field; `Some(Null)` clears it.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateInboundQuotaRequest {
-    #[serde(rename = "monthlyEmailLimit", skip_serializing_if = "Option::is_none")]
-    #[serde(default, deserialize_with = "super::patch::deserialize_present")]
-    pub monthly_email_limit: Option<NullableI64>,
+    #[serde(rename = "monthlyEmailLimit")]
+    pub monthly_email_limit: Option<i64>,
 }
 
-/// Per-domain inbound security configuration. `id`, `created_at` and
-/// `updated_at` are populated once a config has been saved for the domain;
-/// until then the endpoint returns the platform default settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundSecurityConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -363,21 +323,29 @@ pub struct InboundSecurityConfig {
     pub max_attachment_size: i64,
     #[serde(rename = "allowedMimeTypes")]
     pub allowed_mime_types: Vec<String>,
-    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<String>,
-    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
+    #[serde(
+        rename = "createdAt",
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub created_at: Option<DateTime<Utc>>,
+    #[serde(
+        rename = "updatedAt",
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub updated_at: Option<DateTime<Utc>>,
     pub platform: InboundSecurityPlatform,
 }
 
-/// Platform-level inbound security limits returned alongside a security config.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundSecurityPlatform {
     #[serde(rename = "maxAttachmentSizeCap")]
     pub max_attachment_size_cap: i64,
 }
 
-/// Update inbound security request.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateInboundSecurityRequest {
     #[serde(rename = "dmarcStrict", skip_serializing_if = "Option::is_none")]
@@ -397,16 +365,25 @@ pub struct UpdateInboundSecurityRequest {
     pub allowed_mime_types: Option<Vec<String>>,
 }
 
-/// Inbound list request parameters. Pass either `page` (offset mode)
-/// or `after` / `before` (cursor mode), not both.
+#[derive(Debug, Clone, Default)]
+pub struct InboundStatsRequest {
+    pub domain_id: Option<String>,
+}
+
+impl InboundStatsRequest {
+    pub fn to_query_params(&self) -> Vec<(&str, String)> {
+        self.domain_id
+            .iter()
+            .map(|domain_id| ("domainId", domain_id.clone()))
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ListInboundRequest {
     pub page: Option<i64>,
     pub limit: Option<i64>,
-    /// Forward cursor: id of the last item from the previous page. Mutually exclusive with `page`.
     pub after: Option<String>,
-    /// Backward cursor: id of the first item from the next page. Walks results in reverse.
-    /// Mutually exclusive with `page`.
     pub before: Option<String>,
     pub search: Option<String>,
     pub status: Option<InboundEmailStatus>,
@@ -418,15 +395,13 @@ pub struct ListInboundRequest {
 
 impl ListInboundRequest {
     pub fn to_query_params(&self) -> Vec<(&str, String)> {
-        let mut params = pagination_query(
+        let mut params = search_query(
             self.page,
             self.limit,
             self.after.as_deref(),
             self.before.as_deref(),
+            self.search.as_deref(),
         );
-        if let Some(ref search) = self.search {
-            params.push(("search", search.clone()));
-        }
         if let Some(ref status) = self.status {
             params.push(("status", status.as_str().to_string()));
         }
@@ -446,14 +421,12 @@ impl ListInboundRequest {
     }
 }
 
-/// Inbound list response (paginated).
 pub type InboundListResponse = PaginatedList<InboundEmailSummary>;
 
-/// Inbound attachment download response (short-lived download URL).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboundAttachmentDownload {
     pub url: String,
     pub filename: String,
-    #[serde(rename = "mimeType")]
-    pub mime_type: String,
+    #[serde(rename = "contentType")]
+    pub content_type: String,
 }

@@ -82,7 +82,7 @@ pub(super) fn compute_font_width_and_space_count(expected_width: i32) -> (f64, i
     )
 }
 
-pub(super) fn parse_attributes(attrs_str: &str) -> HashMap<String, String> {
+pub(super) fn parse_attributes(attrs_str: &str, raw: bool) -> HashMap<String, String> {
     let mut attrs = HashMap::new();
     let re = regex!(r#"([\w-]+)=(?:"([^"]*)"|'([^']*)')"#);
 
@@ -90,8 +90,13 @@ pub(super) fn parse_attributes(attrs_str: &str) -> HashMap<String, String> {
         let value = caps
             .get(2)
             .or_else(|| caps.get(3))
-            .map(|m| m.as_str().to_string())
+            .map(|m| m.as_str())
             .unwrap_or_default();
+        let value = if raw {
+            value.to_string()
+        } else {
+            value.replace('"', "&quot;")
+        };
         attrs.insert(caps[1].to_string(), value);
     }
 
@@ -247,6 +252,9 @@ pub(super) fn extract_all_style_attributes(
     }
     if let Some(v) = attrs.get("border-bottom-right-radius") {
         style.insert("border-bottom-right-radius".to_string(), v.clone());
+    }
+    if let Some(v) = attrs.get("vertical-align") {
+        style.insert("vertical-align".to_string(), v.clone());
     }
 
     style

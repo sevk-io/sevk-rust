@@ -1,12 +1,16 @@
 #[macro_use]
 mod regex_cache;
 mod checked_replace;
+mod classes;
+mod code_blocks;
+mod config_integers;
 mod content;
 mod document;
 mod error;
 mod hidden_preview;
 mod layout;
 mod limits;
+mod list_items;
 mod mso;
 mod number;
 mod parser;
@@ -14,15 +18,17 @@ mod processor;
 mod self_closing;
 mod styles;
 mod syntax;
+mod tag_contents;
 mod template;
 mod themes;
 
+use code_blocks::hold_code_blocks;
 use document::{generate_font_links, normalize_markup};
 use processor::process_markup;
 
 pub use document::{parse_email_html, EmailHeadSettings, FontConfig, ParsedEmailContent};
 pub use error::RenderError;
-/// Render sevk markup to email-compatible HTML
+/// Renders sevk markup to email HTML.
 pub fn render(html_content: &str) -> Result<String, RenderError> {
     render_document(html_content, None)
 }
@@ -35,12 +41,14 @@ fn render_document(
     let settings = head_settings.unwrap_or(parsed.head_settings);
     let content_to_process = parsed.body;
 
-    let normalized = normalize_markup(&content_to_process);
-    let (processed, gap_styles) = process_markup(&normalized)?;
+    let mut held = Vec::new();
+    let normalized = normalize_markup(&hold_code_blocks(&content_to_process, &mut held));
+    let (processed, gap_styles) = process_markup(&normalized, &mut held)?;
 
     let title_tag = settings
         .title
         .as_ref()
+        .filter(|t| !t.is_empty())
         .map(|t| format!("<title>{t}</title>"))
         .unwrap_or_default();
 
@@ -49,6 +57,7 @@ fn render_document(
     let custom_styles = settings
         .styles
         .as_ref()
+        .filter(|s| !s.is_empty())
         .map(|s| format!("<style type=\"text/css\">{s}</style>"))
         .unwrap_or_default();
 
@@ -59,11 +68,20 @@ fn render_document(
     };
 
     let preview_text = settings.preview_text.as_ref()
+        .filter(|p| !p.is_empty())
         .map(|p| format!(r#"<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">{p}</div>"#))
         .unwrap_or_default();
 
-    let lang = settings.lang.as_deref().unwrap_or("en");
-    let dir = settings.dir.as_deref().unwrap_or("ltr");
+    let lang = settings
+        .lang
+        .as_deref()
+        .filter(|lang| !lang.is_empty())
+        .unwrap_or("en");
+    let dir = settings
+        .dir
+        .as_deref()
+        .filter(|dir| !dir.is_empty())
+        .unwrap_or("ltr");
 
     Ok(format!(
         r#"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">

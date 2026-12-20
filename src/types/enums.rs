@@ -1,18 +1,16 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum AudienceVisibility {
-    #[default]
     Public,
     Private,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum ContentStyle {
     Html,
-    #[default]
     Markup,
 }
 
@@ -30,20 +28,18 @@ pub enum BroadcastLifecycleStatus {
     Cancelled,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum BroadcastTargetType {
-    #[default]
     All,
     Audience,
     Topic,
     Segment,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AbTestMetric {
-    #[default]
     OpenRate,
     ClickRate,
 }
@@ -69,7 +65,7 @@ pub enum LogicalOperator {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SegmentRuleOperator {
     #[default]
     Equals,
@@ -88,10 +84,9 @@ pub enum SegmentRuleOperator {
     NotIn,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum TlsPolicy {
-    #[default]
     Optional,
     Require,
 }
@@ -120,10 +115,22 @@ pub enum EmailStatus {
     Cancelled,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum BroadcastEmailStatus {
+    Pending,
+    Sent,
+    Delivered,
+    Bounced,
+    Opened,
+    Complaint,
+    Failed,
+    Suppressed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum EmailType {
-    #[default]
     Marketing,
     Transactional,
 }
@@ -197,12 +204,13 @@ impl ActivityAction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "UPPERCASE")]
 pub enum WebhookEventCategory {
     #[default]
     Email,
     Subscription,
     Broadcast,
+    Workflow,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,8 +241,184 @@ pub enum WebhookEventType {
     BroadcastStarted,
     #[serde(rename = "broadcast.finished")]
     BroadcastFinished,
+    #[serde(rename = "workflow.execution.started")]
+    WorkflowExecutionStarted,
+    #[serde(rename = "workflow.execution.completed")]
+    WorkflowExecutionCompleted,
+    #[serde(rename = "workflow.execution.exited")]
+    WorkflowExecutionExited,
+    #[serde(rename = "workflow.execution.failed")]
+    WorkflowExecutionFailed,
+    #[serde(rename = "workflow.execution.cancelled")]
+    WorkflowExecutionCancelled,
     #[serde(rename = "email.received")]
     EmailReceived,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum EventSource {
+    #[default]
+    Api,
+    System,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum EventDataType {
+    String,
+    Number,
+    Boolean,
+    Date,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowStatus {
+    #[default]
+    Draft,
+    Active,
+    Paused,
+    Archived,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WorkflowStepType {
+    SendEmail,
+    Delay,
+    WaitForEvent,
+    Condition,
+    UpdateContact,
+    Split,
+    Webhook,
+    AddToAudience,
+    RemoveFromAudience,
+    DeleteContact,
+    Exit,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WorkflowTriggerType {
+    Event,
+    Segment,
+    Date,
+    ContactUpdated,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WorkflowRuleOperator {
+    Equals,
+    NotEquals,
+    Contains,
+    NotContains,
+    StartsWith,
+    EndsWith,
+    GreaterThan,
+    LessThan,
+    GreaterOrEqual,
+    LessOrEqual,
+    IsEmpty,
+    IsNotEmpty,
+    In,
+    NotIn,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowLogicalOperator {
+    And,
+    Or,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowSegmentTransition {
+    Entered,
+    Left,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowDateRepeat {
+    None,
+    Yearly,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowEntryMode {
+    Once,
+    Every,
+    Throttle,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowWeekday {
+    Mon,
+    Tue,
+    Wed,
+    Thu,
+    Fri,
+    Sat,
+    Sun,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowSplitMetric {
+    Opened,
+    Clicked,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowWebhookMethod {
+    Post,
+    Put,
+    Patch,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowWebhookFailure {
+    Continue,
+    Fail,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowPendingAction {
+    Send,
+    Skip,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum WorkflowExecutionStatus {
+    #[default]
+    Running,
+    Waiting,
+    Completed,
+    Exited,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WorkflowExecutionStepStatus {
+    #[default]
+    Pending,
+    Completed,
+    Skipped,
+    Failed,
+    TimedOut,
+    Received,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -245,17 +429,6 @@ pub enum BroadcastStatusWarningType {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub enum ActivityCategory {
-    #[serde(rename = "EMAIL")]
-    Email,
-    #[serde(rename = "SUBSCRIPTION")]
-    Subscription,
-    #[default]
-    #[serde(rename = "all")]
-    All,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum ActivityType {
     #[default]
@@ -263,12 +436,11 @@ pub enum ActivityType {
     Subscription,
 }
 
-impl ActivityCategory {
+impl ActivityType {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Email => "EMAIL",
             Self::Subscription => "SUBSCRIPTION",
-            Self::All => "all",
         }
     }
 }
@@ -300,12 +472,37 @@ impl InboundEmailStatus {
     }
 }
 
+impl WorkflowStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Draft => "DRAFT",
+            Self::Active => "ACTIVE",
+            Self::Paused => "PAUSED",
+            Self::Archived => "ARCHIVED",
+        }
+    }
+}
+
+impl WorkflowExecutionStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Running => "RUNNING",
+            Self::Waiting => "WAITING",
+            Self::Completed => "COMPLETED",
+            Self::Exited => "EXITED",
+            Self::Failed => "FAILED",
+            Self::Cancelled => "CANCELLED",
+        }
+    }
+}
+
 impl WebhookEventCategory {
     pub fn as_str(&self) -> &'static str {
         match self {
-            Self::Email => "email",
-            Self::Subscription => "subscription",
-            Self::Broadcast => "broadcast",
+            Self::Email => "EMAIL",
+            Self::Subscription => "SUBSCRIPTION",
+            Self::Broadcast => "BROADCAST",
+            Self::Workflow => "WORKFLOW",
         }
     }
 }

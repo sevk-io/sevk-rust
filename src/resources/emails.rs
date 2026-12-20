@@ -1,18 +1,17 @@
 use crate::client::Client;
 use crate::error::Error;
+#[cfg(feature = "markup")]
 use crate::markup;
 use crate::types::{
-    BulkEmailItem, BulkEmailRequest, BulkEmailResponse, Email, ScheduledEmailMutationResponse,
-    SendEmailRequest, SendEmailResponse, UpdateScheduledEmailRequest,
+    Email, SendBatchResponse, SendEmailBatchItem, SendEmailBatchRequest, SendEmailRequest,
+    SendEmailResponse, UpdateScheduledEmailRequest,
 };
 
-/// Emails API resource
 pub struct Emails<'a> {
     client: &'a Client,
 }
 
-/// If `markup` is set, render it to HTML locally and place the result in `html`
-/// before the request is serialized.
+#[cfg(feature = "markup")]
 fn apply_markup(req: &mut SendEmailRequest) -> Result<(), markup::RenderError> {
     if let Some(src) = req.markup.take() {
         if !src.is_empty() {
@@ -22,7 +21,13 @@ fn apply_markup(req: &mut SendEmailRequest) -> Result<(), markup::RenderError> {
     Ok(())
 }
 
-fn apply_bulk_markup(req: &mut BulkEmailItem) -> Result<(), markup::RenderError> {
+#[cfg(not(feature = "markup"))]
+fn apply_markup(_req: &mut SendEmailRequest) -> Result<(), Error> {
+    Ok(())
+}
+
+#[cfg(feature = "markup")]
+fn apply_batch_markup(req: &mut SendEmailBatchItem) -> Result<(), markup::RenderError> {
     if let Some(src) = req.markup.take() {
         if !src.is_empty() {
             req.html = Some(markup::render(&src)?);
@@ -31,87 +36,81 @@ fn apply_bulk_markup(req: &mut BulkEmailItem) -> Result<(), markup::RenderError>
     Ok(())
 }
 
-/// Per-call options for send/send_bulk (e.g. idempotency key).
+#[cfg(not(feature = "markup"))]
+fn apply_batch_markup(_req: &mut SendEmailBatchItem) -> Result<(), Error> {
+    Ok(())
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct SendOptions {
     pub idempotency_key: Option<String>,
 }
 
 impl<'a> Emails<'a> {
-    /// Binds transactional email operations to an API client.
     pub fn new(client: &'a Client) -> Self {
         Self { client }
     }
 
-    /// Queues one transactional email, rendering local markup when supplied.
+    /// Sends an email.
     pub async fn send(&self, mut data: SendEmailRequest) -> Result<SendEmailResponse, Error> {
         apply_markup(&mut data)?;
 
-        self.client.post("/emails", &data).await
+        self.client.post(&["emails"], &data).await
     }
 
-    /// Queues one email with optional retry idempotency.
+    /// Sends an email with an optional idempotency key.
     pub async fn send_with_options(
         &self,
         mut data: SendEmailRequest,
         options: &SendOptions,
     ) -> Result<SendEmailResponse, Error> {
         apply_markup(&mut data)?;
-        match options.idempotency_key.as_deref() {
-            Some(key) => {
-                self.client
-                    .post_with_headers("/emails", &data, &[("Idempotency-Key", key)])
-                    .await
-            }
-            None => self.client.post("/emails", &data).await,
-        }
+        self.client
+            .post_with_options(&["emails"], &data, options)
+            .await
     }
 
-    /// Queues up to 100 emails and returns per-item results.
-    pub async fn send_bulk(&self, mut data: BulkEmailRequest) -> Result<BulkEmailResponse, Error> {
-        for email in &mut data.emails {
-            apply_bulk_markup(email)?;
-        }
-        self.client.post("/emails/bulk", &data).await
-    }
-
-    /// Queues an email batch with optional retry idempotency.
-    pub async fn send_bulk_with_options(
+    /// Sends up to 100 emails in one request.
+    pub async fn send_batch(
         &self,
-        mut data: BulkEmailRequest,
-        options: &SendOptions,
-    ) -> Result<BulkEmailResponse, Error> {
+        mut data: SendEmailBatchRequest,
+    ) -> Result<SendBatchResponse, Error> {
         for email in &mut data.emails {
-            apply_bulk_markup(email)?;
+            apply_batch_markup(email)?;
         }
-        match options.idempotency_key.as_deref() {
-            Some(key) => {
-                self.client
-                    .post_with_headers("/emails/bulk", &data, &[("Idempotency-Key", key)])
-                    .await
-            }
-            None => self.client.post("/emails/bulk", &data).await,
-        }
+        self.client.post(&["emails", "batch"], &data).await
     }
 
-    /// Retrieves a sent email and its current delivery state.
+    /// Sends up to 100 emails in one request with an optional idempotency key.
+    pub async fn send_batch_with_options(
+        &self,
+        mut data: SendEmailBatchRequest,
+        options: &SendOptions,
+    ) -> Result<SendBatchResponse, Error> {
+        for email in &mut data.emails {
+            apply_batch_markup(email)?;
+        }
+        self.client
+            .post_with_options(&["emails", "batch"], &data, options)
+            .await
+    }
+
+    /// Gets an email.
     pub async fn get(&self, id: &str) -> Result<Email, Error> {
-        self.client.get(&format!("/emails/{id}")).await
+        self.client.get(&["emails", id]).await
     }
 
-    /// moves an unattempted scheduled email to a new delivery time.
+    /// Reschedules a scheduled email.
     pub async fn update(
         &self,
         id: &str,
         data: UpdateScheduledEmailRequest,
-    ) -> Result<ScheduledEmailMutationResponse, Error> {
-        self.client.patch(&format!("/emails/{id}"), &data).await
+    ) -> Result<Email, Error> {
+        self.client.put(&["emails", id], &data).await
     }
 
-    /// cancels an unattempted scheduled email.
-    pub async fn cancel(&self, id: &str) -> Result<ScheduledEmailMutationResponse, Error> {
-        self.client
-            .post(&format!("/emails/{id}/cancel"), &serde_json::json!({}))
-            .await
+    /// Cancels a scheduled email.
+    pub async fn cancel(&self, id: &str) -> Result<Email, Error> {
+        self.client.post(&["emails", id, "cancel"], &()).await
     }
 }

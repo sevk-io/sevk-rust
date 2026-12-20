@@ -1,14 +1,25 @@
 use super::{WebhookEventCategory, WebhookEventType};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::fmt;
+use std::ops::Deref;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RotateWebhookResponse {
     pub id: String,
     pub secret: String,
 }
 
-/// Webhook resource
+impl fmt::Debug for RotateWebhookResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RotateWebhookResponse")
+            .field("id", &self.id)
+            .field("secret", &"[REDACTED]")
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Webhook {
     pub id: String,
@@ -19,62 +30,58 @@ pub struct Webhook {
     pub events: Vec<WebhookEventType>,
     #[serde(default)]
     pub enabled: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    /// Masked placeholder (`••••••••`) outside the one-time create response.
-    pub secret: Option<String>,
+    #[serde(rename = "hasSecret", default)]
+    pub has_secret: bool,
     #[serde(rename = "failureCount", default)]
     pub failure_count: i64,
     #[serde(
         rename = "lastFailureAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::timestamp::serialize_option"
     )]
-    pub last_failure_at: Option<String>,
+    pub last_failure_at: Option<DateTime<Utc>>,
     #[serde(
         rename = "lastDeliveryAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::timestamp::serialize_option"
     )]
-    pub last_delivery_at: Option<String>,
+    pub last_delivery_at: Option<DateTime<Utc>>,
     #[serde(
         rename = "disabledAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::timestamp::serialize_option"
     )]
-    pub disabled_at: Option<String>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
+    pub disabled_at: Option<DateTime<Utc>>,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt", serialize_with = "super::timestamp::serialize")]
+    pub updated_at: DateTime<Utc>,
 }
 
-/// One-time webhook creation response with a usable `whsec_` signing secret.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct CreatedWebhook {
-    pub id: String,
-    #[serde(rename = "projectId")]
-    pub project_id: String,
-    pub url: String,
-    #[serde(default)]
-    pub events: Vec<WebhookEventType>,
-    #[serde(default)]
-    pub enabled: bool,
+    #[serde(flatten)]
+    pub webhook: Webhook,
     pub secret: String,
-    #[serde(rename = "failureCount", default)]
-    pub failure_count: i64,
-    #[serde(rename = "lastFailureAt", default)]
-    pub last_failure_at: Option<String>,
-    #[serde(rename = "lastDeliveryAt", default)]
-    pub last_delivery_at: Option<String>,
-    #[serde(rename = "disabledAt", default)]
-    pub disabled_at: Option<String>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
 }
 
-/// Create webhook request
+impl Deref for CreatedWebhook {
+    type Target = Webhook;
+    fn deref(&self) -> &Self::Target {
+        &self.webhook
+    }
+}
+
+impl fmt::Debug for CreatedWebhook {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CreatedWebhook")
+            .field("webhook", &self.webhook)
+            .field("secret", &"[REDACTED]")
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CreateWebhookRequest {
     pub url: String,
@@ -83,7 +90,16 @@ pub struct CreateWebhookRequest {
     pub enabled: Option<bool>,
 }
 
-/// Update webhook request
+impl CreateWebhookRequest {
+    pub fn new(url: impl Into<String>, events: Vec<WebhookEventType>) -> Self {
+        Self {
+            url: url.into(),
+            events,
+            enabled: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateWebhookRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -94,7 +110,6 @@ pub struct UpdateWebhookRequest {
     pub enabled: Option<bool>,
 }
 
-/// Webhook test response
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhookTestResponse {
     #[serde(default)]
@@ -107,16 +122,14 @@ pub struct WebhookTestResponse {
     pub message: String,
 }
 
-/// Webhook event definition
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhookEventDefinition {
-    pub name: String,
-    pub description: String,
+    pub name: WebhookEventType,
     pub category: WebhookEventCategory,
+    pub description: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhookEventsResponse {
-    pub items: Vec<WebhookEventType>,
-    pub events: HashMap<String, WebhookEventDefinition>,
+    pub items: Vec<WebhookEventDefinition>,
 }

@@ -1,3 +1,5 @@
+use super::FreeAllowance;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -16,27 +18,29 @@ pub struct OutboundQuota {
     pub limit_emails_used: i64,
     #[serde(rename = "monthlyRemaining")]
     pub monthly_remaining: Option<i64>,
-    #[serde(rename = "freeMonthlyEmails")]
-    pub free_monthly_emails: Option<i64>,
-    #[serde(rename = "freeEmailsUsed")]
-    pub free_emails_used: i64,
     #[serde(rename = "rateLimit", default)]
     pub rate_limit: Option<i64>,
+    #[serde(rename = "freeEmails")]
+    pub free_emails: FreeAllowance,
     #[serde(rename = "emailPrice")]
-    pub email_price: f64,
-    #[serde(rename = "resetAt")]
-    pub reset_at: String,
-    #[serde(rename = "pausedAt", default)]
-    pub paused_at: Option<String>,
+    pub email_price: String,
+    #[serde(rename = "resetAt", serialize_with = "super::timestamp::serialize")]
+    pub reset_at: DateTime<Utc>,
+    #[serde(
+        rename = "pausedAt",
+        default,
+        serialize_with = "super::timestamp::serialize_option"
+    )]
+    pub paused_at: Option<DateTime<Utc>>,
     #[serde(rename = "pausedReason", default)]
     pub paused_reason: Option<String>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt", serialize_with = "super::timestamp::serialize")]
+    pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateOutboundQuotaRequest {
     #[serde(rename = "monthlyEmailLimit")]
     pub monthly_email_limit: Option<i64>,

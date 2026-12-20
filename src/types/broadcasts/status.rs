@@ -1,40 +1,45 @@
 use super::super::{BroadcastLifecycleStatus, BroadcastStatusWarningType};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// Broadcast analytics
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct BroadcastAnalytics {
-    #[serde(rename = "totalEmails", default)]
-    pub total_emails: i64,
-    #[serde(rename = "sentEmails", default)]
-    pub sent_emails: i64,
-    #[serde(rename = "deliveredEmails", default)]
-    pub delivered_emails: i64,
-    #[serde(rename = "openedEmails", default)]
-    pub opened_emails: i64,
-    #[serde(rename = "clickedEmails", default)]
-    pub clicked_emails: i64,
-    #[serde(rename = "totalClicks", default)]
-    pub total_clicks: i64,
-    #[serde(rename = "bouncedEmails", default)]
-    pub bounced_emails: i64,
-    #[serde(rename = "failedEmails", default)]
-    pub failed_emails: i64,
-    #[serde(rename = "unsubscribedEmails", default)]
-    pub unsubscribed_emails: i64,
-    #[serde(rename = "deliveryRate", default)]
-    pub delivery_rate: f64,
-    #[serde(rename = "openRate", default)]
-    pub open_rate: f64,
-    #[serde(rename = "clickRate", default)]
-    pub click_rate: f64,
-    #[serde(rename = "bounceRate", default)]
-    pub bounce_rate: f64,
-    #[serde(rename = "unsubscribeRate", default)]
-    pub unsubscribe_rate: f64,
+pub struct BroadcastAnalyticsRates {
+    #[serde(default)]
+    pub delivery: f64,
+    #[serde(default)]
+    pub open: f64,
+    #[serde(default)]
+    pub click: f64,
+    #[serde(default)]
+    pub bounce: f64,
+    #[serde(default)]
+    pub unsubscribe: f64,
 }
 
-/// Broadcast status warning
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BroadcastAnalytics {
+    #[serde(rename = "attemptedCount", default)]
+    pub attempted_count: i64,
+    #[serde(rename = "sentCount", default)]
+    pub sent_count: i64,
+    #[serde(rename = "deliveredCount", default)]
+    pub delivered_count: i64,
+    #[serde(rename = "openedCount", default)]
+    pub opened_count: i64,
+    #[serde(rename = "clickedCount", default)]
+    pub clicked_count: i64,
+    #[serde(rename = "clickCount", default)]
+    pub click_count: i64,
+    #[serde(rename = "bouncedCount", default)]
+    pub bounced_count: i64,
+    #[serde(rename = "failedCount", default)]
+    pub failed_count: i64,
+    #[serde(rename = "unsubscribedCount", default)]
+    pub unsubscribed_count: i64,
+    #[serde(default)]
+    pub rates: BroadcastAnalyticsRates,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BroadcastStatusWarning {
     #[serde(rename = "type", default)]
@@ -45,102 +50,92 @@ pub struct BroadcastStatusWarning {
     pub failed_count: i64,
 }
 
-/// Broadcast status progress (only present while SENDING)
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BroadcastStatusProgress {
     #[serde(default)]
     pub percentage: i64,
-    #[serde(rename = "emailsSent", default)]
-    pub emails_sent: i64,
-    #[serde(rename = "totalContacts", default)]
-    pub total_contacts: i64,
-    #[serde(rename = "pendingEmails", default)]
-    pub pending_emails: i64,
-    #[serde(
-        rename = "estimatedTimeRemaining",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub estimated_time_remaining: Option<String>,
+    #[serde(rename = "sentCount", default)]
+    pub sent_count: i64,
+    #[serde(rename = "recipientCount", default)]
+    pub recipient_count: i64,
+    #[serde(rename = "pendingCount", default)]
+    pub pending_count: i64,
+    #[serde(rename = "estimatedTimeRemainingMs", default)]
+    pub estimated_time_remaining_ms: Option<i64>,
 }
 
-/// Broadcast status schedule (only present while SCHEDULED)
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BroadcastStatusSchedule {
     #[serde(
         rename = "scheduledAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::super::timestamp::serialize_option"
     )]
-    pub scheduled_at: Option<String>,
-    /// Milliseconds until the scheduled send.
-    #[serde(rename = "timeUntilSend", default)]
-    pub time_until_send: i64,
-    #[serde(rename = "willSendIn", default)]
-    pub will_send_in: String,
+    pub scheduled_at: Option<DateTime<Utc>>,
+    #[serde(rename = "timeUntilSendMs", default)]
+    pub time_until_send_ms: i64,
     #[serde(rename = "isPastDue", default)]
     pub is_past_due: bool,
 }
 
-/// Broadcast status completion (only present while SENT)
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct BroadcastStatusCompletion {
     #[serde(
         rename = "completedAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::super::timestamp::serialize_option"
     )]
-    pub completed_at: Option<String>,
-    #[serde(rename = "totalEmailsSent", default)]
-    pub total_emails_sent: i64,
+    pub completed_at: Option<DateTime<Utc>>,
+    #[serde(rename = "sentCount", default)]
+    pub sent_count: i64,
     #[serde(rename = "successRate", default)]
     pub success_rate: i64,
 }
 
-/// Broadcast status response
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroadcastStatus {
     pub id: String,
     pub name: String,
     pub status: BroadcastLifecycleStatus,
-    #[serde(rename = "totalContacts", default)]
-    pub total_contacts: i64,
-    #[serde(rename = "emailsSent", default)]
-    pub emails_sent: i64,
-    #[serde(rename = "failedEmails", default)]
-    pub failed_emails: i64,
-    #[serde(rename = "pendingEmails", default)]
-    pub pending_emails: i64,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "sentAt", default, skip_serializing_if = "Option::is_none")]
-    pub sent_at: Option<String>,
+    #[serde(rename = "recipientCount", default)]
+    pub recipient_count: i64,
+    #[serde(rename = "sentCount", default)]
+    pub sent_count: i64,
+    #[serde(rename = "failedCount", default)]
+    pub failed_count: i64,
+    #[serde(rename = "pendingCount", default)]
+    pub pending_count: i64,
+    #[serde(
+        rename = "createdAt",
+        serialize_with = "super::super::timestamp::serialize"
+    )]
+    pub created_at: DateTime<Utc>,
+    #[serde(
+        rename = "sentAt",
+        default,
+        serialize_with = "super::super::timestamp::serialize_option"
+    )]
+    pub sent_at: Option<DateTime<Utc>>,
     #[serde(
         rename = "completedAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::super::timestamp::serialize_option"
     )]
-    pub completed_at: Option<String>,
+    pub completed_at: Option<DateTime<Utc>>,
     #[serde(
         rename = "scheduledAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::super::timestamp::serialize_option"
     )]
-    pub scheduled_at: Option<String>,
-    #[serde(
-        rename = "sendingStartedAt",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub sending_started_at: Option<String>,
+    pub scheduled_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<String>,
     #[serde(rename = "stepLabel", default, skip_serializing_if = "Option::is_none")]
     pub step_label: Option<String>,
     #[serde(rename = "stepIndex", default, skip_serializing_if = "Option::is_none")]
     pub step_index: Option<i64>,
-    #[serde(rename = "stepTotal", default, skip_serializing_if = "Option::is_none")]
-    pub step_total: Option<i64>,
+    #[serde(rename = "stepCount", default, skip_serializing_if = "Option::is_none")]
+    pub step_count: Option<i64>,
     #[serde(
         rename = "stepProgress",
         default,

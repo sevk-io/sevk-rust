@@ -1,10 +1,12 @@
 use crate::error::Error;
+use crate::resources::SendOptions;
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use reqwest::{Client as HttpClient, Method, Response};
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::HashMap;
+use std::fmt;
 use std::time::Duration;
 
-/// Render a JSON value as a plain string (strings without surrounding quotes).
 fn json_value_to_string(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(s) => s.clone(),
@@ -14,10 +16,7 @@ fn json_value_to_string(value: &serde_json::Value) -> String {
 
 fn parse_api_error(response_status: u16, retry_after: Option<u64>, text: String) -> Error {
     let parsed: Option<serde_json::Value> = serde_json::from_str(&text).ok();
-    let payload = parsed
-        .as_ref()
-        .and_then(|value| value.get("error").filter(|nested| nested.is_object()))
-        .or(parsed.as_ref());
+    let payload = parsed.as_ref();
     let message = payload
         .and_then(|value| value.get("message"))
         .and_then(|value| value.as_str())
@@ -80,6 +79,22 @@ fn invalid_success_response(status: u16, response_body: serde_json::Value) -> Er
     }
 }
 
+fn absolute_http_base_url(raw: &str) -> bool {
+    if raw
+        .chars()
+        .any(|character| character.is_whitespace() || character == '?' || character == '#')
+    {
+        return false;
+    }
+
+    reqwest::Url::parse(raw).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
 fn parse_retry_after(raw: &str) -> Option<u64> {
     let value = raw.trim();
     if value.is_empty() || !value.chars().all(|character| character.is_ascii_digit()) {
@@ -92,54 +107,89 @@ fn parse_retry_after(raw: &str) -> Option<u64> {
         .filter(|seconds| *seconds <= i32::MAX as u64)
 }
 
-/// Options for configuring the sevk client
 #[derive(Debug, Clone)]
 pub struct SevkOptions {
-    /// Base URL for the API
     pub base_url: String,
-    /// Request timeout in milliseconds
-    pub timeout: u64,
+    pub timeout: Duration,
 }
 
 impl Default for SevkOptions {
     fn default() -> Self {
         Self {
             base_url: "https://api.sevk.io".to_string(),
-            timeout: 30000,
+            timeout: Duration::from_secs(30),
         }
     }
 }
 
-/// HTTP client for making API requests
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Client {
     api_key: String,
     base_url: String,
     http_client: HttpClient,
-    timeout_ms: u64,
+    timeout: Duration,
+}
+
+impl fmt::Debug for Client {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Client")
+            .field("api_key", &"[REDACTED]")
+            .field("base_url", &self.base_url)
+            .field("http_client", &self.http_client)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 impl Client {
-    /// Creates the authenticated HTTP client used by all resource handles.
+    const UNRESERVED: &'static AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'.')
+        .remove(b'~');
+
     pub fn new(api_key: &str, options: SevkOptions) -> Self {
+        let base_url = options.base_url.trim_end_matches('/').to_string();
+        assert!(
+            absolute_http_base_url(&base_url),
+            "Base URL must be an absolute http or https URL"
+        );
+
         let http_client = HttpClient::builder()
             .user_agent(concat!("sevk-rust/", env!("CARGO_PKG_VERSION")))
-            .timeout(Duration::from_millis(options.timeout))
+            .timeout(options.timeout)
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .expect("Failed to create HTTP client");
+            .expect("tls backend or resolver could not be initialised for the sevk http client");
 
         Self {
             api_key: api_key.to_string(),
-            base_url: options.base_url.trim_end_matches('/').to_string(),
+            base_url,
             http_client,
-            timeout_ms: options.timeout,
+            timeout: options.timeout,
         }
+    }
+
+    fn encode(value: &str) -> String {
+        utf8_percent_encode(value, Self::UNRESERVED).to_string()
+    }
+
+    fn url(&self, segments: &[&str]) -> Result<String, Error> {
+        let mut url = self.base_url.clone();
+        for segment in segments {
+            if segment.is_empty() {
+                return Err(Error::InvalidArgument("Path parameter must not be empty"));
+            }
+            url.push('/');
+            url.push_str(&Self::encode(segment));
+        }
+        Ok(url)
     }
 
     fn transport_error(&self, error: reqwest::Error) -> Error {
         if error.is_timeout() {
-            Error::Timeout(self.timeout_ms)
+            Error::Timeout(self.timeout)
         } else {
             Error::Request(error)
         }
@@ -165,44 +215,37 @@ impl Client {
             .text()
             .await
             .map_err(|error| self.transport_error(error))?;
-        let response_body = if status == 204 && text.trim().is_empty() {
-            serde_json::json!({})
-        } else {
-            match serde_json::from_str::<serde_json::Value>(&text) {
-                Ok(value) if value.is_object() => value,
-                _ => {
-                    return Err(invalid_success_response(
-                        status,
-                        serde_json::Value::String(text),
-                    ))
-                }
+        let response_body = match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(value) if value.is_object() => value,
+            _ => {
+                return Err(invalid_success_response(
+                    status,
+                    serde_json::Value::String(text),
+                ))
             }
         };
-        serde_json::from_value(response_body.clone())
-            .map_err(|_| invalid_success_response(status, response_body))
+        T::deserialize(&response_body).map_err(|_| invalid_success_response(status, response_body))
     }
 
     async fn request<T: DeserializeOwned>(
         &self,
         method: Method,
-        path: &str,
+        url: String,
         body: Option<impl Serialize>,
     ) -> Result<T, Error> {
-        self.request_with_headers(method, path, body, &[]).await
+        self.request_with_headers(method, url, body, &[]).await
     }
 
     async fn request_with_headers<T: DeserializeOwned>(
         &self,
         method: Method,
-        path: &str,
+        url: String,
         body: Option<impl Serialize>,
         extra_headers: &[(&str, &str)],
     ) -> Result<T, Error> {
-        let url = format!("{}{}", self.base_url, path);
-
         let mut request = self
             .http_client
-            .request(method, &url)
+            .request(method, url)
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json");
 
@@ -211,7 +254,10 @@ impl Client {
         }
 
         if let Some(body) = body {
-            request = request.body(serde_json::to_vec(&body)?);
+            let payload = serde_json::to_vec(&body)?;
+            if payload != b"null" {
+                request = request.body(payload);
+            }
         }
 
         let response = request
@@ -221,89 +267,72 @@ impl Client {
         self.handle_response(response).await
     }
 
-    /// Sends an authenticated GET request and decodes its JSON response.
-    pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
-        self.request::<T>(Method::GET, path, None::<()>).await
-    }
-
-    /// Sends an authenticated GET request with serialized query parameters.
-    pub async fn get_with_params<T: DeserializeOwned>(
-        &self,
-        path: &str,
-        params: &[(&str, String)],
-    ) -> Result<T, Error> {
-        let query_string = if params.is_empty() {
-            String::new()
-        } else {
-            let pairs: Vec<String> = params
-                .iter()
-                .map(|(k, v)| format!("{}={}", k, urlencoding::encode(v)))
-                .collect();
-            format!("?{}", pairs.join("&"))
-        };
-
-        self.request::<T>(Method::GET, &format!("{path}{query_string}"), None::<()>)
+    pub async fn get<T: DeserializeOwned>(&self, path: &[&str]) -> Result<T, Error> {
+        self.request::<T>(Method::GET, self.url(path)?, None::<()>)
             .await
     }
 
-    /// Sends a JSON POST request and decodes its response.
-    pub async fn post<T: DeserializeOwned, B: Serialize>(
+    pub async fn get_with_params<T: DeserializeOwned>(
         &self,
-        path: &str,
-        body: &B,
+        path: &[&str],
+        params: &[(&str, String)],
     ) -> Result<T, Error> {
-        self.request(Method::POST, path, Some(body)).await
+        let mut url = self.url(path)?;
+        for (index, (name, value)) in params.iter().enumerate() {
+            url.push(if index == 0 { '?' } else { '&' });
+            url.push_str(&Self::encode(name));
+            url.push('=');
+            url.push_str(&Self::encode(value));
+        }
+
+        self.request::<T>(Method::GET, url, None::<()>).await
     }
 
-    /// Sends a JSON POST request with additional headers for retry control.
+    pub async fn post<T: DeserializeOwned, B: Serialize>(
+        &self,
+        path: &[&str],
+        body: &B,
+    ) -> Result<T, Error> {
+        self.request(Method::POST, self.url(path)?, Some(body))
+            .await
+    }
+
     pub async fn post_with_headers<T: DeserializeOwned, B: Serialize>(
         &self,
-        path: &str,
+        path: &[&str],
         body: &B,
         headers: &[(&str, &str)],
     ) -> Result<T, Error> {
-        self.request_with_headers(Method::POST, path, Some(body), headers)
+        self.request_with_headers(Method::POST, self.url(path)?, Some(body), headers)
             .await
     }
 
-    /// Sends a JSON PUT request and decodes its response.
+    pub(crate) async fn post_with_options<T: DeserializeOwned, B: Serialize>(
+        &self,
+        path: &[&str],
+        body: &B,
+        options: &SendOptions,
+    ) -> Result<T, Error> {
+        let headers: Vec<(&str, &str)> = options
+            .idempotency_key
+            .as_deref()
+            .map(|key| ("Idempotency-Key", key))
+            .into_iter()
+            .collect();
+
+        self.post_with_headers(path, body, &headers).await
+    }
+
     pub async fn put<T: DeserializeOwned, B: Serialize>(
         &self,
-        path: &str,
+        path: &[&str],
         body: &B,
     ) -> Result<T, Error> {
-        self.request(Method::PUT, path, Some(body)).await
+        self.request(Method::PUT, self.url(path)?, Some(body)).await
     }
 
-    /// sends a json patch request and decodes its response.
-    pub async fn patch<T: DeserializeOwned, B: Serialize>(
-        &self,
-        path: &str,
-        body: &B,
-    ) -> Result<T, Error> {
-        self.request(Method::PATCH, path, Some(body)).await
-    }
-
-    /// Sends an authenticated DELETE request and decodes its response.
-    pub async fn delete<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
-        self.request::<T>(Method::DELETE, path, None::<()>).await
-    }
-}
-
-mod urlencoding {
-    pub fn encode(s: &str) -> String {
-        let mut result = String::new();
-        for c in s.chars() {
-            match c {
-                'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' => result.push(c),
-                ' ' => result.push_str("%20"),
-                _ => {
-                    for byte in c.to_string().as_bytes() {
-                        result.push_str(&format!("%{byte:02X}"));
-                    }
-                }
-            }
-        }
-        result
+    pub async fn delete<T: DeserializeOwned>(&self, path: &[&str]) -> Result<T, Error> {
+        self.request::<T>(Method::DELETE, self.url(path)?, None::<()>)
+            .await
     }
 }

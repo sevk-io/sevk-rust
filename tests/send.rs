@@ -1,4 +1,4 @@
-use sevk::{SendEmailRequest, SendEmailResponse, Sevk, SevkOptions};
+use sevk::{SendEmailRequest, Sevk, SevkOptions};
 
 #[tokio::test]
 #[ignore = "requires send credentials; run cargo test --test send -- --ignored"]
@@ -23,20 +23,15 @@ async fn sends_a_markup_email_through_the_sevk_api() {
     let response = client
         .emails()
         .send(SendEmailRequest {
-            from,
-            to: to.into(),
-            subject: "Sevk SDK send test".to_string(),
             markup: Some(
-                "<section><paragraph>Hello from the Sevk Rust SDK</paragraph></section>"
+                "<section><paragraph>Hello from the sevk Rust SDK</paragraph></section>"
                     .to_string(),
             ),
-            ..SendEmailRequest::default()
+            ..SendEmailRequest::new(from, to, "sevk SDK send test")
         })
         .await
-        .expect("the Sevk API accepts the email");
+        .expect("the sevk API accepts the email");
 
-    match response {
-        SendEmailResponse::Single(single) => assert!(!single.id.is_empty()),
-        SendEmailResponse::Multiple(_) => panic!("expected a single email id"),
-    }
+    assert_eq!(response.ids.len(), 1);
+    assert!(!response.ids[0].is_empty());
 }

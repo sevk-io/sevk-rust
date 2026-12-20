@@ -1,7 +1,7 @@
 use super::{LogicalOperator, SegmentRuleOperator};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// Segment rule
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SegmentRule {
     pub field: String,
@@ -17,14 +17,12 @@ pub struct SegmentRule {
     pub group_operator: Option<LogicalOperator>,
 }
 
-/// Segment group
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SegmentGroup {
     pub id: String,
     pub operator: LogicalOperator,
 }
 
-/// Segment resource
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Segment {
     pub id: String,
@@ -33,27 +31,28 @@ pub struct Segment {
     pub operator: LogicalOperator,
     #[serde(rename = "limitToTopics", default)]
     pub limit_to_topics: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub groups: Option<Vec<SegmentGroup>>,
     #[serde(rename = "audienceId")]
     pub audience_id: String,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
-    #[serde(rename = "lastRunAt", default, skip_serializing_if = "Option::is_none")]
-    pub last_run_at: Option<String>,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt", serialize_with = "super::timestamp::serialize")]
+    pub updated_at: DateTime<Utc>,
     #[serde(
-        rename = "lastRunCount",
+        rename = "lastRunAt",
         default,
-        skip_serializing_if = "Option::is_none"
+        serialize_with = "super::timestamp::serialize_option"
     )]
+    pub last_run_at: Option<DateTime<Utc>>,
+    #[serde(rename = "lastRunCount", default)]
     pub last_run_count: Option<i64>,
 }
 
-/// Create segment request
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CreateSegmentRequest {
+    #[serde(rename = "audienceId")]
+    pub audience_id: String,
     pub name: String,
     pub rules: Vec<SegmentRule>,
     pub operator: LogicalOperator,
@@ -63,7 +62,6 @@ pub struct CreateSegmentRequest {
     pub groups: Option<Vec<SegmentGroup>>,
 }
 
-/// Update segment request
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateSegmentRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,11 +74,14 @@ pub struct UpdateSegmentRequest {
     pub limit_to_topics: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<SegmentGroup>>,
+    #[serde(rename = "triggerWorkflows", skip_serializing_if = "Option::is_none")]
+    pub trigger_workflows: Option<bool>,
 }
 
-/// Preview segment request
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PreviewSegmentRequest {
+    #[serde(rename = "audienceId")]
+    pub audience_id: String,
     pub rules: Vec<SegmentRule>,
     pub operator: LogicalOperator,
     #[serde(rename = "limitToTopics", skip_serializing_if = "Option::is_none")]
@@ -89,36 +90,39 @@ pub struct PreviewSegmentRequest {
     pub groups: Option<Vec<SegmentGroup>>,
 }
 
-/// Contact row returned in a segment preview.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PreviewSegmentContact {
     pub id: String,
     pub email: String,
+    #[serde(rename = "externalId")]
+    pub external_id: Option<String>,
     pub subscribed: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub data: Option<serde_json::Map<String, serde_json::Value>>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
+    #[serde(rename = "createdAt", serialize_with = "super::timestamp::serialize")]
+    pub created_at: DateTime<Utc>,
 }
 
-/// Preview segment response
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PreviewSegmentResponse {
-    #[serde(default)]
-    pub count: i64,
+    #[serde(rename = "contactsCount", default)]
+    pub contacts_count: i64,
     #[serde(default)]
     pub contacts: Vec<PreviewSegmentContact>,
 }
 
-/// Segment calculate response
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SegmentCalculateResponse {
-    #[serde(default)]
-    pub count: i64,
+    #[serde(rename = "contactsCount", default)]
+    pub contacts_count: i64,
     #[serde(rename = "segmentId", default)]
     pub segment_id: String,
     #[serde(rename = "segmentName", default)]
     pub segment_name: String,
-    #[serde(rename = "lastRunAt", default)]
-    pub last_run_at: String,
+    #[serde(
+        rename = "lastRunAt",
+        default,
+        serialize_with = "super::timestamp::serialize"
+    )]
+    pub last_run_at: DateTime<Utc>,
 }
